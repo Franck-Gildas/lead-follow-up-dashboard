@@ -6,6 +6,7 @@ import * as React from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogContent,
@@ -124,6 +125,14 @@ export default function DashboardPage() {
     React.useState<LeadWithIntelligence | null>(null)
   const [isDialogOpen, setIsDialogOpen] = React.useState(false)
   const [hasCopied, setHasCopied] = React.useState(false)
+  const [searchQuery, setSearchQuery] = React.useState("")
+  const [urgencyFilter, setUrgencyFilter] = React.useState<
+    UrgencyLevel | "All"
+  >("All")
+  const [sortColumn, setSortColumn] = React.useState<
+    "name" | "daysSinceLastContact" | "urgency" | null
+  >(null)
+  const [sortDirection, setSortDirection] = React.useState<"asc" | "desc">("asc")
 
   React.useEffect(() => {
     try {
@@ -182,6 +191,68 @@ export default function DashboardPage() {
         (a, b) => urgencyOrder[a.urgencyLevel] - urgencyOrder[b.urgencyLevel],
       )
   }, [leads])
+
+  const filteredAndSortedLeads = React.useMemo<LeadWithIntelligence[] | null>(
+    () => {
+      if (!enrichedLeads) return null
+
+      const q = searchQuery.trim().toLowerCase()
+      let result = enrichedLeads.filter((lead) => {
+        if (
+          urgencyFilter !== "All" &&
+          lead.urgencyLevel !== urgencyFilter
+        ) {
+          return false
+        }
+        if (q) {
+          const matchesName = lead.name.toLowerCase().includes(q)
+          const matchesEmail = lead.email.toLowerCase().includes(q)
+          const matchesPhone = (lead.phone ?? "").toLowerCase().includes(q)
+          if (!matchesName && !matchesEmail && !matchesPhone) return false
+        }
+        return true
+      })
+
+      if (sortColumn) {
+        result = [...result].sort((a, b) => {
+          if (sortColumn === "name") {
+            const cmp = a.name.localeCompare(b.name)
+            return sortDirection === "asc" ? cmp : -cmp
+          }
+          if (sortColumn === "daysSinceLastContact") {
+            const cmp = a.daysSinceLastContact - b.daysSinceLastContact
+            return sortDirection === "asc" ? cmp : -cmp
+          }
+          if (sortColumn === "urgency") {
+            const cmp =
+              urgencyOrder[a.urgencyLevel] - urgencyOrder[b.urgencyLevel]
+            return sortDirection === "asc" ? cmp : -cmp
+          }
+          return 0
+        })
+      }
+
+      return result
+    },
+    [enrichedLeads, searchQuery, urgencyFilter, sortColumn, sortDirection],
+  )
+
+  const handleSortClick = React.useCallback(
+    (column: "name" | "daysSinceLastContact" | "urgency") => {
+      if (sortColumn === column) {
+        if (sortDirection === "asc") {
+          setSortDirection("desc")
+        } else {
+          setSortColumn(null)
+          setSortDirection("asc")
+        }
+      } else {
+        setSortColumn(column)
+        setSortDirection("asc")
+      }
+    },
+    [sortColumn, sortDirection],
+  )
 
   const getFollowupMessage = React.useCallback(
     (lead: LeadWithIntelligence) => {
@@ -356,12 +427,35 @@ export default function DashboardPage() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-2">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="text-xs text-muted-foreground">
-                    Showing{" "}
-                    <span className="font-medium">{enrichedLeads.length}</span>{" "}
-                    lead(s).
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                    <Input
+                      type="search"
+                      placeholder="Search by name, email, or phone…"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="h-8 w-full sm:max-w-[240px]"
+                    />
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs text-muted-foreground sm:mr-1">
+                        Urgency:
+                      </span>
+                      {(["All", "High", "Medium", "Low"] as const).map(
+                        (opt) => (
+                          <Button
+                            key={opt}
+                            variant={
+                              urgencyFilter === opt ? "default" : "outline"
+                            }
+                            size="xs"
+                            onClick={() => setUrgencyFilter(opt)}
+                          >
+                            {opt}
+                          </Button>
+                        ),
+                      )}
+                    </div>
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -395,20 +489,66 @@ export default function DashboardPage() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
+                <div className="text-xs text-muted-foreground">
+                  Showing{" "}
+                  <span className="font-medium">
+                    {filteredAndSortedLeads?.length ?? 0}
+                  </span>{" "}
+                  lead(s).
+                </div>
                 <div className="overflow-x-auto rounded-lg border border-border/80">
+                  {(filteredAndSortedLeads?.length ?? 0) === 0 ? (
+                    <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+                      No leads match your search or filters.
+                    </div>
+                  ) : (
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="min-w-[160px]">Name</TableHead>
+                        <TableHead
+                          className="min-w-[160px] cursor-pointer select-none hover:bg-muted/50"
+                          onClick={() => handleSortClick("name")}
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            Name
+                            {sortColumn === "name" && (
+                              <span className="text-muted-foreground">
+                                {sortDirection === "asc" ? "▲" : "▼"}
+                              </span>
+                            )}
+                          </span>
+                        </TableHead>
                         <TableHead className="min-w-[200px]">Email</TableHead>
                         <TableHead className="min-w-[120px]">Phone</TableHead>
                         <TableHead className="min-w-[140px]">
                           Last Contact Date
                         </TableHead>
-                        <TableHead className="min-w-[80px] text-right">
-                          Days Since Last Contact
+                        <TableHead
+                          className="min-w-[80px] cursor-pointer select-none text-right hover:bg-muted/50"
+                          onClick={() => handleSortClick("daysSinceLastContact")}
+                        >
+                          <span className="inline-flex items-center justify-end gap-1">
+                            Days Since Last Contact
+                            {sortColumn === "daysSinceLastContact" && (
+                              <span className="text-muted-foreground">
+                                {sortDirection === "asc" ? "▲" : "▼"}
+                              </span>
+                            )}
+                          </span>
                         </TableHead>
-                        <TableHead className="min-w-[110px]">Urgency</TableHead>
+                        <TableHead
+                          className="min-w-[110px] cursor-pointer select-none hover:bg-muted/50"
+                          onClick={() => handleSortClick("urgency")}
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            Urgency
+                            {sortColumn === "urgency" && (
+                              <span className="text-muted-foreground">
+                                {sortDirection === "asc" ? "▲" : "▼"}
+                              </span>
+                            )}
+                          </span>
+                        </TableHead>
                         <TableHead className="min-w-[220px]">
                           Suggested Action
                         </TableHead>
@@ -418,7 +558,7 @@ export default function DashboardPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {enrichedLeads.map((lead, idx) => (
+                      {(filteredAndSortedLeads ?? []).map((lead, idx) => (
                         <TableRow key={`${lead.email}-${idx}`}>
                           <TableCell className="font-medium">
                             {lead.name}
@@ -464,6 +604,7 @@ export default function DashboardPage() {
                       ))}
                     </TableBody>
                   </Table>
+                  )}
                 </div>
               </div>
             )}

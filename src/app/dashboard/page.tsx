@@ -3,6 +3,7 @@
 import Link from "next/link";
 import * as React from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -14,6 +15,56 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { Lead } from "@/lib/leads";
+
+type UrgencyLevel = "High" | "Medium" | "Low";
+
+type LeadWithIntelligence = Lead & {
+  daysSinceLastContact: number;
+  urgencyLevel: UrgencyLevel;
+  suggestedAction: string;
+};
+
+function getLeadIntelligence(lead: Lead): Omit<
+  LeadWithIntelligence,
+  keyof Lead
+> {
+  const timestamp = Date.parse(lead.last_contact_date);
+  const now = Date.now();
+
+  let daysSinceLastContact = Number.isFinite(timestamp)
+    ? Math.floor((now - timestamp) / (1000 * 60 * 60 * 24))
+    : 0;
+
+  if (!Number.isFinite(daysSinceLastContact) || daysSinceLastContact < 0) {
+    daysSinceLastContact = 0;
+  }
+
+  let urgencyLevel: UrgencyLevel = "Low";
+  if (daysSinceLastContact >= 14) {
+    urgencyLevel = "High";
+  } else if (daysSinceLastContact >= 7) {
+    urgencyLevel = "Medium";
+  }
+
+  const suggestedAction =
+    urgencyLevel === "High"
+      ? "Send follow-up email and schedule a call"
+      : urgencyLevel === "Medium"
+        ? "Send a follow-up email"
+        : "No immediate action needed";
+
+  return {
+    daysSinceLastContact,
+    urgencyLevel,
+    suggestedAction,
+  };
+}
+
+const urgencyOrder: Record<UrgencyLevel, number> = {
+  High: 0,
+  Medium: 1,
+  Low: 2,
+};
 
 export default function DashboardPage() {
   const [leads, setLeads] = React.useState<Lead[] | null>(null);
@@ -64,6 +115,25 @@ export default function DashboardPage() {
     return new Date(t).toLocaleDateString();
   }, []);
 
+  const enrichedLeads = React.useMemo<LeadWithIntelligence[] | null>(() => {
+    if (leads === null) return null;
+
+    return leads
+      .map((lead) => ({
+        ...lead,
+        ...getLeadIntelligence(lead),
+      }))
+      .sort(
+        (a, b) => urgencyOrder[a.urgencyLevel] - urgencyOrder[b.urgencyLevel],
+      );
+  }, [leads]);
+
+  const getUrgencyBadgeVariant = (urgency: UrgencyLevel) => {
+    if (urgency === "High") return "destructive" as const;
+    if (urgency === "Medium") return "warning" as const;
+    return "success" as const;
+  };
+
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
       <main className="w-full max-w-5xl">
@@ -88,11 +158,11 @@ export default function DashboardPage() {
               </div>
             ) : null}
 
-            {leads === null ? (
+            {enrichedLeads === null ? (
               <div className="rounded-lg border border-border bg-muted/30 px-4 py-10 text-center text-sm text-muted-foreground">
                 Loading leads…
               </div>
-            ) : leads.length === 0 ? (
+            ) : enrichedLeads.length === 0 ? (
               <div className="rounded-lg border border-border bg-muted/30 px-4 py-10 text-center">
                 <p className="text-sm font-medium">No leads to display.</p>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -107,31 +177,64 @@ export default function DashboardPage() {
             ) : (
               <div className="space-y-2">
                 <div className="text-xs text-muted-foreground">
-                  Showing <span className="font-medium">{leads.length}</span>{" "}
+                  Showing{" "}
+                  <span className="font-medium">{enrichedLeads.length}</span>{" "}
                   lead(s).
                 </div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>Last Contact Date</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {leads.map((lead, idx) => (
-                      <TableRow key={`${lead.email}-${idx}`}>
-                        <TableCell className="font-medium">
-                          {lead.name}
-                        </TableCell>
-                        <TableCell>{lead.email}</TableCell>
-                        <TableCell>{lead.phone || "—"}</TableCell>
-                        <TableCell>{formatDate(lead.last_contact_date)}</TableCell>
+                <div className="overflow-x-auto rounded-lg border border-border/80">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="min-w-[160px]">Name</TableHead>
+                        <TableHead className="min-w-[200px]">Email</TableHead>
+                        <TableHead className="min-w-[120px]">Phone</TableHead>
+                        <TableHead className="min-w-[140px]">
+                          Last Contact Date
+                        </TableHead>
+                        <TableHead className="min-w-[80px] text-right">
+                          Days Since Last Contact
+                        </TableHead>
+                        <TableHead className="min-w-[110px]">Urgency</TableHead>
+                        <TableHead className="min-w-[220px]">
+                          Suggested Action
+                        </TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {enrichedLeads.map((lead, idx) => (
+                        <TableRow key={`${lead.email}-${idx}`}>
+                          <TableCell className="font-medium">
+                            {lead.name}
+                          </TableCell>
+                          <TableCell className="truncate">
+                            <span className="block max-w-[220px] truncate">
+                              {lead.email}
+                            </span>
+                          </TableCell>
+                          <TableCell>{lead.phone || "—"}</TableCell>
+                          <TableCell>
+                            {formatDate(lead.last_contact_date)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {lead.daysSinceLastContact}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={getUrgencyBadgeVariant(
+                                lead.urgencyLevel,
+                              )}
+                            >
+                              {lead.urgencyLevel}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {lead.suggestedAction}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
             )}
           </CardContent>
@@ -140,4 +243,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-

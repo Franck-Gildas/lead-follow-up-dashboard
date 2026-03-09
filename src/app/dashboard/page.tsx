@@ -15,6 +15,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
   Table,
   TableBody,
   TableCell,
@@ -72,6 +78,43 @@ const urgencyOrder: Record<UrgencyLevel, number> = {
   High: 0,
   Medium: 1,
   Low: 2,
+}
+
+function escapeCsvValue(value: unknown): string {
+  const str =
+    value === null || value === undefined
+      ? ""
+      : typeof value === "string"
+        ? value
+        : String(value)
+
+  let escaped = str.replace(/"/g, '""')
+
+  if (/[",\n\r]/.test(escaped)) {
+    escaped = `"${escaped}"`
+  }
+
+  return escaped
+}
+
+function downloadTextFile(
+  filename: string,
+  mimeType: string,
+  content: string,
+  withBom = false,
+) {
+  const parts = withBom ? ["\uFEFF", content] : [content]
+  const blob = new Blob(parts, { type: mimeType })
+  const url = URL.createObjectURL(blob)
+
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+
+  URL.revokeObjectURL(url)
 }
 
 export default function DashboardPage() {
@@ -172,6 +215,106 @@ export default function DashboardPage() {
     return "success" as const
   }
 
+  const handleExportCsv = (mode: "raw" | "intelligence" | "full") => {
+    if (!leads || leads.length === 0) return
+
+    if (mode === "raw") {
+      const headers = [
+        "Name",
+        "Email",
+        "Phone",
+        "Last Contact Date",
+      ]
+      const rows = leads.map((lead) => [
+        lead.name,
+        lead.email,
+        lead.phone,
+        lead.last_contact_date,
+      ])
+
+      const csv =
+        [headers, ...rows]
+          .map((row) => row.map(escapeCsvValue).join(","))
+          .join("\r\n") + "\r\n"
+
+      downloadTextFile(
+        "leads-raw.csv",
+        "text/csv;charset=utf-8;",
+        csv,
+        true,
+      )
+      return
+    }
+
+    if (!enrichedLeads || enrichedLeads.length === 0) return
+
+    const headers =
+      mode === "intelligence"
+        ? [
+            "Name",
+            "Email",
+            "Phone",
+            "Last Contact Date",
+            "Days Since Last Contact",
+            "Urgency",
+            "Suggested Action",
+          ]
+        : [
+            "Name",
+            "Email",
+            "Phone",
+            "Last Contact Date",
+            "Days Since Last Contact",
+            "Urgency",
+            "Suggested Action",
+            "Follow-up Message",
+          ]
+
+    const rows = enrichedLeads.map((lead) => {
+      const base = [
+        lead.name,
+        lead.email,
+        lead.phone,
+        lead.last_contact_date,
+        lead.daysSinceLastContact,
+        lead.urgencyLevel,
+        lead.suggestedAction,
+      ]
+
+      if (mode === "intelligence") {
+        return base
+      }
+
+      const message = getFollowupMessage(lead)
+      return [...base, message]
+    })
+
+    const csv =
+      [headers, ...rows]
+        .map((row) => row.map(escapeCsvValue).join(","))
+        .join("\r\n") + "\r\n"
+
+    const filename =
+      mode === "intelligence"
+        ? "leads-with-intelligence.csv"
+        : "leads-with-intelligence-and-messages.csv"
+
+    downloadTextFile(filename, "text/csv;charset=utf-8;", csv, true)
+  }
+
+  const handleExportJson = () => {
+    if (!enrichedLeads || enrichedLeads.length === 0) return
+
+    const payload = enrichedLeads.map((lead) => ({
+      ...lead,
+      followup_message: getFollowupMessage(lead),
+    }))
+
+    const json = JSON.stringify(payload, null, 2)
+
+    downloadTextFile("leads-export.json", "application/json;charset=utf-8;", json)
+  }
+
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
       <main className="w-full max-w-5xl">
@@ -214,10 +357,43 @@ export default function DashboardPage() {
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="text-xs text-muted-foreground">
-                  Showing{" "}
-                  <span className="font-medium">{enrichedLeads.length}</span>{" "}
-                  lead(s).
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="text-xs text-muted-foreground">
+                    Showing{" "}
+                    <span className="font-medium">{enrichedLeads.length}</span>{" "}
+                    lead(s).
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="self-start sm:self-auto"
+                      >
+                        Export
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-64">
+                      <DropdownMenuItem
+                        onClick={() => handleExportCsv("raw")}
+                      >
+                        Export Leads (raw)
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => handleExportCsv("intelligence")}
+                      >
+                        Export Leads + Intelligence
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => handleExportCsv("full")}
+                      >
+                        Export Leads + Intelligence + Generated Messages
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={handleExportJson}>
+                        Export JSON (pretty-printed)
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
                 <div className="overflow-x-auto rounded-lg border border-border/80">
                   <Table>

@@ -1,11 +1,19 @@
 "use client";
 
-import Link from "next/link";
-import * as React from "react";
+import Link from "next/link"
+import * as React from "react"
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   Table,
   TableBody,
@@ -13,8 +21,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
-import type { Lead } from "@/lib/leads";
+} from "@/components/ui/table"
+import type { Lead } from "@/lib/leads"
 
 type UrgencyLevel = "High" | "Medium" | "Low";
 
@@ -64,59 +72,63 @@ const urgencyOrder: Record<UrgencyLevel, number> = {
   High: 0,
   Medium: 1,
   Low: 2,
-};
+}
 
 export default function DashboardPage() {
-  const [leads, setLeads] = React.useState<Lead[] | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const [leads, setLeads] = React.useState<Lead[] | null>(null)
+  const [error, setError] = React.useState<string | null>(null)
+  const [selectedLead, setSelectedLead] =
+    React.useState<LeadWithIntelligence | null>(null)
+  const [isDialogOpen, setIsDialogOpen] = React.useState(false)
+  const [hasCopied, setHasCopied] = React.useState(false)
 
   React.useEffect(() => {
     try {
-      const raw = localStorage.getItem("parsedLeads");
+      const raw = localStorage.getItem("parsedLeads")
       if (!raw) {
-        setLeads([]);
-        return;
+        setLeads([])
+        return
       }
 
-      const parsed: unknown = JSON.parse(raw);
+      const parsed: unknown = JSON.parse(raw)
       if (!Array.isArray(parsed)) {
-        setError("Stored lead data is not a list. Please re-process your CSV.");
-        setLeads([]);
-        return;
+        setError("Stored lead data is not a list. Please re-process your CSV.")
+        setLeads([])
+        return
       }
 
       const safe = parsed
         .map((x): Lead | null => {
-          if (!x || typeof x !== "object") return null;
-          const obj = x as Record<string, unknown>;
-          const name = typeof obj.name === "string" ? obj.name : "";
-          const email = typeof obj.email === "string" ? obj.email : "";
-          const phone = typeof obj.phone === "string" ? obj.phone : "";
+          if (!x || typeof x !== "object") return null
+          const obj = x as Record<string, unknown>
+          const name = typeof obj.name === "string" ? obj.name : ""
+          const email = typeof obj.email === "string" ? obj.email : ""
+          const phone = typeof obj.phone === "string" ? obj.phone : ""
           const last_contact_date =
             typeof obj.last_contact_date === "string"
               ? obj.last_contact_date
-              : "";
+              : ""
 
-          if (!name || !email || !last_contact_date) return null;
-          return { name, email, phone, last_contact_date };
+          if (!name || !email || !last_contact_date) return null
+          return { name, email, phone, last_contact_date }
         })
-        .filter((x): x is Lead => Boolean(x));
+        .filter((x): x is Lead => Boolean(x))
 
-      setLeads(safe);
+      setLeads(safe)
     } catch {
-      setError("Unable to read lead data from localStorage. Please re-process.");
-      setLeads([]);
+      setError("Unable to read lead data from localStorage. Please re-process.")
+      setLeads([])
     }
-  }, []);
+  }, [])
 
   const formatDate = React.useCallback((value: string) => {
-    const t = Date.parse(value);
-    if (!Number.isFinite(t)) return value;
-    return new Date(t).toLocaleDateString();
-  }, []);
+    const t = Date.parse(value)
+    if (!Number.isFinite(t)) return value
+    return new Date(t).toLocaleDateString()
+  }, [])
 
   const enrichedLeads = React.useMemo<LeadWithIntelligence[] | null>(() => {
-    if (leads === null) return null;
+    if (leads === null) return null
 
     return leads
       .map((lead) => ({
@@ -125,14 +137,40 @@ export default function DashboardPage() {
       }))
       .sort(
         (a, b) => urgencyOrder[a.urgencyLevel] - urgencyOrder[b.urgencyLevel],
-      );
-  }, [leads]);
+      )
+  }, [leads])
+
+  const getFollowupMessage = React.useCallback(
+    (lead: LeadWithIntelligence) => {
+      let base: string
+
+      if (lead.urgencyLevel === "High") {
+        base = `Hi ${lead.name}, I wanted to follow up since it's been ${lead.daysSinceLastContact} days since we last connected. I’d love to help you move forward — let’s schedule a quick call.`
+      } else if (lead.urgencyLevel === "Medium") {
+        base = `Hi ${lead.name}, just checking in — it's been ${lead.daysSinceLastContact} days since our last conversation. Let me know if you’d like more details or next steps.`
+      } else {
+        base = `Hi ${lead.name}, hope you're doing well! Just touching base — let me know if you need anything.`
+      }
+
+      const actionSuffix = lead.suggestedAction
+        ? ` Suggested next step: ${lead.suggestedAction}.`
+        : ""
+
+      return `${base}${actionSuffix}`
+    },
+    [],
+  )
+
+  const selectedMessage = React.useMemo(() => {
+    if (!selectedLead) return ""
+    return getFollowupMessage(selectedLead)
+  }, [selectedLead, getFollowupMessage])
 
   const getUrgencyBadgeVariant = (urgency: UrgencyLevel) => {
-    if (urgency === "High") return "destructive" as const;
-    if (urgency === "Medium") return "warning" as const;
-    return "success" as const;
-  };
+    if (urgency === "High") return "destructive" as const
+    if (urgency === "Medium") return "warning" as const
+    return "success" as const
+  }
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
@@ -198,6 +236,9 @@ export default function DashboardPage() {
                         <TableHead className="min-w-[220px]">
                           Suggested Action
                         </TableHead>
+                        <TableHead className="min-w-[140px] text-right">
+                          Actions
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -230,6 +271,19 @@ export default function DashboardPage() {
                           <TableCell className="text-sm text-muted-foreground">
                             {lead.suggestedAction}
                           </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedLead(lead)
+                                setHasCopied(false)
+                                setIsDialogOpen(true)
+                              }}
+                            >
+                              Generate Message
+                            </Button>
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -240,6 +294,67 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </main>
+      <Dialog
+        open={isDialogOpen && Boolean(selectedLead)}
+        onOpenChange={(open) => {
+          setIsDialogOpen(open)
+          if (!open) {
+            setSelectedLead(null)
+            setHasCopied(false)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Personalized follow-up message</DialogTitle>
+            <DialogDescription>
+              Review and copy a tailored follow-up message for this lead.
+            </DialogDescription>
+          </DialogHeader>
+          {selectedLead ? (
+            <div className="space-y-3">
+              <div className="rounded-md border border-border/80 bg-muted/40 p-3 text-sm text-foreground">
+                {selectedMessage}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                <span className="font-medium">{selectedLead.name}</span> ·{" "}
+                Urgency:{" "}
+                <span className="font-medium">
+                  {selectedLead.urgencyLevel}
+                </span>{" "}
+                · Suggested action:{" "}
+                <span className="font-medium">
+                  {selectedLead.suggestedAction}
+                </span>
+              </p>
+            </div>
+          ) : null}
+          <DialogFooter className="mt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setIsDialogOpen(false)
+              }}
+            >
+              Close
+            </Button>
+            <Button
+              onClick={async () => {
+                if (!selectedMessage) return
+                try {
+                  await navigator.clipboard.writeText(selectedMessage)
+                  setHasCopied(true)
+                  window.setTimeout(() => setHasCopied(false), 2000)
+                } catch {
+                  setHasCopied(false)
+                }
+              }}
+            >
+              {hasCopied ? "Copied" : "Copy to Clipboard"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
-  );
+  )
 }

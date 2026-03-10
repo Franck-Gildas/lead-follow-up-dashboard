@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link"
-import * as React from "react"
+import Link from "next/link";
+import * as React from "react";
 
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -14,13 +14,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -28,8 +28,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table"
-import type { Lead } from "@/lib/leads"
+} from "@/components/ui/table";
+import type { Lead } from "@/lib/leads";
 
 type UrgencyLevel = "High" | "Medium" | "Low";
 
@@ -39,10 +39,9 @@ type LeadWithIntelligence = Lead & {
   suggestedAction: string;
 };
 
-function getLeadIntelligence(lead: Lead): Omit<
-  LeadWithIntelligence,
-  keyof Lead
-> {
+function getLeadIntelligence(
+  lead: Lead,
+): Omit<LeadWithIntelligence, keyof Lead> {
   const timestamp = Date.parse(lead.last_contact_date);
   const now = Date.now();
 
@@ -79,7 +78,7 @@ const urgencyOrder: Record<UrgencyLevel, number> = {
   High: 0,
   Medium: 1,
   Low: 2,
-}
+};
 
 function escapeCsvValue(value: unknown): string {
   const str =
@@ -87,15 +86,15 @@ function escapeCsvValue(value: unknown): string {
       ? ""
       : typeof value === "string"
         ? value
-        : String(value)
+        : String(value);
 
-  let escaped = str.replace(/"/g, '""')
+  let escaped = str.replace(/"/g, '""');
 
   if (/[",\n\r]/.test(escaped)) {
-    escaped = `"${escaped}"`
+    escaped = `"${escaped}"`;
   }
 
-  return escaped
+  return escaped;
 }
 
 function downloadTextFile(
@@ -104,83 +103,87 @@ function downloadTextFile(
   content: string,
   withBom = false,
 ) {
-  const parts = withBom ? ["\uFEFF", content] : [content]
-  const blob = new Blob(parts, { type: mimeType })
-  const url = URL.createObjectURL(blob)
+  const parts = withBom ? ["\uFEFF", content] : [content];
+  const blob = new Blob(parts, { type: mimeType });
+  const url = URL.createObjectURL(blob);
 
-  const a = document.createElement("a")
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 
-  URL.revokeObjectURL(url)
+  URL.revokeObjectURL(url);
 }
 
 export default function DashboardPage() {
-  const [leads, setLeads] = React.useState<Lead[] | null>(null)
-  const [error, setError] = React.useState<string | null>(null)
+  const [leads, setLeads] = React.useState<Lead[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
   const [selectedLead, setSelectedLead] =
-    React.useState<LeadWithIntelligence | null>(null)
-  const [isDialogOpen, setIsDialogOpen] = React.useState(false)
-  const [hasCopied, setHasCopied] = React.useState(false)
-  const [searchQuery, setSearchQuery] = React.useState("")
+    React.useState<LeadWithIntelligence | null>(null);
+  const [isDialogOpen, setIsDialogOpen] = React.useState(false);
+  const [hasCopied, setHasCopied] = React.useState(false);
+  const [searchQuery, setSearchQuery] = React.useState("");
   const [urgencyFilter, setUrgencyFilter] = React.useState<
     UrgencyLevel | "All"
-  >("All")
+  >("All");
   const [sortColumn, setSortColumn] = React.useState<
     "name" | "daysSinceLastContact" | "urgency" | null
-  >(null)
-  const [sortDirection, setSortDirection] = React.useState<"asc" | "desc">("asc")
+  >(null);
+  const [sortDirection, setSortDirection] = React.useState<"asc" | "desc">(
+    "asc",
+  );
 
   React.useEffect(() => {
     try {
-      const raw = localStorage.getItem("parsedLeads")
+      const raw = localStorage.getItem("parsedLeads");
       if (!raw) {
-        setLeads([])
-        return
+        setLeads([]);
+        return;
       }
 
-      const parsed: unknown = JSON.parse(raw)
+      const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) {
-        setError("Stored lead data is not a list. Please re-process your CSV.")
-        setLeads([])
-        return
+        setError("Stored lead data is not a list. Please re-process your CSV.");
+        setLeads([]);
+        return;
       }
 
       const safe = parsed
         .map((x): Lead | null => {
-          if (!x || typeof x !== "object") return null
-          const obj = x as Record<string, unknown>
-          const name = typeof obj.name === "string" ? obj.name : ""
-          const email = typeof obj.email === "string" ? obj.email : ""
-          const phone = typeof obj.phone === "string" ? obj.phone : ""
+          if (!x || typeof x !== "object") return null;
+          const obj = x as Record<string, unknown>;
+          const name = typeof obj.name === "string" ? obj.name : "";
+          const email = typeof obj.email === "string" ? obj.email : "";
+          const phone = typeof obj.phone === "string" ? obj.phone : "";
           const last_contact_date =
             typeof obj.last_contact_date === "string"
               ? obj.last_contact_date
-              : ""
+              : "";
 
-          if (!name || !email || !last_contact_date) return null
-          return { name, email, phone, last_contact_date }
+          if (!name || !email || !last_contact_date) return null;
+          return { name, email, phone, last_contact_date };
         })
-        .filter((x): x is Lead => Boolean(x))
+        .filter((x): x is Lead => Boolean(x));
 
-      setLeads(safe)
+      setLeads(safe);
     } catch {
-      setError("Unable to read lead data from localStorage. Please re-process.")
-      setLeads([])
+      setError(
+        "Unable to read lead data from localStorage. Please re-process.",
+      );
+      setLeads([]);
     }
-  }, [])
+  }, []);
 
   const formatDate = React.useCallback((value: string) => {
-    const t = Date.parse(value)
-    if (!Number.isFinite(t)) return value
-    return new Date(t).toLocaleDateString()
-  }, [])
+    const t = Date.parse(value);
+    if (!Number.isFinite(t)) return value;
+    return new Date(t).toLocaleDateString();
+  }, []);
 
   const enrichedLeads = React.useMemo<LeadWithIntelligence[] | null>(() => {
-    if (leads === null) return null
+    if (leads === null) return null;
 
     return leads
       .map((lead) => ({
@@ -189,135 +192,115 @@ export default function DashboardPage() {
       }))
       .sort(
         (a, b) => urgencyOrder[a.urgencyLevel] - urgencyOrder[b.urgencyLevel],
-      )
-  }, [leads])
+      );
+  }, [leads]);
 
-  const filteredAndSortedLeads = React.useMemo<LeadWithIntelligence[] | null>(
-    () => {
-      if (!enrichedLeads) return null
+  const filteredAndSortedLeads = React.useMemo<
+    LeadWithIntelligence[] | null
+  >(() => {
+    if (!enrichedLeads) return null;
 
-      const q = searchQuery.trim().toLowerCase()
-      let result = enrichedLeads.filter((lead) => {
-        if (
-          urgencyFilter !== "All" &&
-          lead.urgencyLevel !== urgencyFilter
-        ) {
-          return false
-        }
-        if (q) {
-          const matchesName = lead.name.toLowerCase().includes(q)
-          const matchesEmail = lead.email.toLowerCase().includes(q)
-          const matchesPhone = (lead.phone ?? "").toLowerCase().includes(q)
-          if (!matchesName && !matchesEmail && !matchesPhone) return false
-        }
-        return true
-      })
-
-      if (sortColumn) {
-        result = [...result].sort((a, b) => {
-          if (sortColumn === "name") {
-            const cmp = a.name.localeCompare(b.name)
-            return sortDirection === "asc" ? cmp : -cmp
-          }
-          if (sortColumn === "daysSinceLastContact") {
-            const cmp = a.daysSinceLastContact - b.daysSinceLastContact
-            return sortDirection === "asc" ? cmp : -cmp
-          }
-          if (sortColumn === "urgency") {
-            const cmp =
-              urgencyOrder[a.urgencyLevel] - urgencyOrder[b.urgencyLevel]
-            return sortDirection === "asc" ? cmp : -cmp
-          }
-          return 0
-        })
+    const q = searchQuery.trim().toLowerCase();
+    let result = enrichedLeads.filter((lead) => {
+      if (urgencyFilter !== "All" && lead.urgencyLevel !== urgencyFilter) {
+        return false;
       }
+      if (q) {
+        const matchesName = lead.name.toLowerCase().includes(q);
+        const matchesEmail = lead.email.toLowerCase().includes(q);
+        const matchesPhone = (lead.phone ?? "").toLowerCase().includes(q);
+        if (!matchesName && !matchesEmail && !matchesPhone) return false;
+      }
+      return true;
+    });
 
-      return result
-    },
-    [enrichedLeads, searchQuery, urgencyFilter, sortColumn, sortDirection],
-  )
+    if (sortColumn) {
+      result = [...result].sort((a, b) => {
+        if (sortColumn === "name") {
+          const cmp = a.name.localeCompare(b.name);
+          return sortDirection === "asc" ? cmp : -cmp;
+        }
+        if (sortColumn === "daysSinceLastContact") {
+          const cmp = a.daysSinceLastContact - b.daysSinceLastContact;
+          return sortDirection === "asc" ? cmp : -cmp;
+        }
+        if (sortColumn === "urgency") {
+          const cmp =
+            urgencyOrder[a.urgencyLevel] - urgencyOrder[b.urgencyLevel];
+          return sortDirection === "asc" ? cmp : -cmp;
+        }
+        return 0;
+      });
+    }
+
+    return result;
+  }, [enrichedLeads, searchQuery, urgencyFilter, sortColumn, sortDirection]);
 
   const handleSortClick = React.useCallback(
     (column: "name" | "daysSinceLastContact" | "urgency") => {
       if (sortColumn === column) {
         if (sortDirection === "asc") {
-          setSortDirection("desc")
+          setSortDirection("desc");
         } else {
-          setSortColumn(null)
-          setSortDirection("asc")
+          setSortColumn(null);
+          setSortDirection("asc");
         }
       } else {
-        setSortColumn(column)
-        setSortDirection("asc")
+        setSortColumn(column);
+        setSortDirection("asc");
       }
     },
     [sortColumn, sortDirection],
-  )
+  );
 
-  const getFollowupMessage = React.useCallback(
-    (lead: LeadWithIntelligence) => {
-      let base: string
+  const getFollowupMessage = React.useCallback((lead: LeadWithIntelligence) => {
+    let base: string;
 
-      if (lead.urgencyLevel === "High") {
-        base = `Hi ${lead.name}, I wanted to follow up since it's been ${lead.daysSinceLastContact} days since we last connected. I’d love to help you move forward — let’s schedule a quick call.`
-      } else if (lead.urgencyLevel === "Medium") {
-        base = `Hi ${lead.name}, just checking in — it's been ${lead.daysSinceLastContact} days since our last conversation. Let me know if you’d like more details or next steps.`
-      } else {
-        base = `Hi ${lead.name}, hope you're doing well! Just touching base — let me know if you need anything.`
-      }
+    if (lead.urgencyLevel === "High") {
+      base = `Hi ${lead.name}, I wanted to follow up since it's been ${lead.daysSinceLastContact} days since we last connected. I’d love to help you move forward — let’s schedule a quick call.`;
+    } else if (lead.urgencyLevel === "Medium") {
+      base = `Hi ${lead.name}, just checking in — it's been ${lead.daysSinceLastContact} days since our last conversation. Let me know if you’d like more details or next steps.`;
+    } else {
+      base = `Hi ${lead.name}, hope you're doing well! Just touching base — let me know if you need anything.`;
+    }
 
-      const actionSuffix = lead.suggestedAction
-        ? ` Suggested next step: ${lead.suggestedAction}.`
-        : ""
-
-      return `${base}${actionSuffix}`
-    },
-    [],
-  )
+    // No more "Suggested next step" inside the email body.
+    return base;
+  }, []);
 
   const selectedMessage = React.useMemo(() => {
-    if (!selectedLead) return ""
-    return getFollowupMessage(selectedLead)
-  }, [selectedLead, getFollowupMessage])
+    if (!selectedLead) return "";
+    return getFollowupMessage(selectedLead);
+  }, [selectedLead, getFollowupMessage]);
 
   const getUrgencyBadgeVariant = (urgency: UrgencyLevel) => {
-    if (urgency === "High") return "destructive" as const
-    if (urgency === "Medium") return "warning" as const
-    return "success" as const
-  }
+    if (urgency === "High") return "destructive" as const;
+    if (urgency === "Medium") return "warning" as const;
+    return "success" as const;
+  };
 
   const handleExportCsv = (mode: "raw" | "intelligence" | "full") => {
-    if (!leads || leads.length === 0) return
+    if (!leads || leads.length === 0) return;
 
     if (mode === "raw") {
-      const headers = [
-        "Name",
-        "Email",
-        "Phone",
-        "Last Contact Date",
-      ]
+      const headers = ["Name", "Email", "Phone", "Last Contact Date"];
       const rows = leads.map((lead) => [
         lead.name,
         lead.email,
         lead.phone,
         lead.last_contact_date,
-      ])
+      ]);
 
       const csv =
         [headers, ...rows]
           .map((row) => row.map(escapeCsvValue).join(","))
-          .join("\r\n") + "\r\n"
+          .join("\r\n") + "\r\n";
 
-      downloadTextFile(
-        "leads-raw.csv",
-        "text/csv;charset=utf-8;",
-        csv,
-        true,
-      )
-      return
+      downloadTextFile("leads-raw.csv", "text/csv;charset=utf-8;", csv, true);
+      return;
     }
 
-    if (!enrichedLeads || enrichedLeads.length === 0) return
+    if (!enrichedLeads || enrichedLeads.length === 0) return;
 
     const headers =
       mode === "intelligence"
@@ -339,7 +322,7 @@ export default function DashboardPage() {
             "Urgency",
             "Suggested Action",
             "Follow-up Message",
-          ]
+          ];
 
     const rows = enrichedLeads.map((lead) => {
       const base = [
@@ -350,41 +333,45 @@ export default function DashboardPage() {
         lead.daysSinceLastContact,
         lead.urgencyLevel,
         lead.suggestedAction,
-      ]
+      ];
 
       if (mode === "intelligence") {
-        return base
+        return base;
       }
 
-      const message = getFollowupMessage(lead)
-      return [...base, message]
-    })
+      const message = getFollowupMessage(lead);
+      return [...base, message];
+    });
 
     const csv =
       [headers, ...rows]
         .map((row) => row.map(escapeCsvValue).join(","))
-        .join("\r\n") + "\r\n"
+        .join("\r\n") + "\r\n";
 
     const filename =
       mode === "intelligence"
         ? "leads-with-intelligence.csv"
-        : "leads-with-intelligence-and-messages.csv"
+        : "leads-with-intelligence-and-messages.csv";
 
-    downloadTextFile(filename, "text/csv;charset=utf-8;", csv, true)
-  }
+    downloadTextFile(filename, "text/csv;charset=utf-8;", csv, true);
+  };
 
   const handleExportJson = () => {
-    if (!enrichedLeads || enrichedLeads.length === 0) return
+    if (!enrichedLeads || enrichedLeads.length === 0) return;
 
     const payload = enrichedLeads.map((lead) => ({
       ...lead,
       followup_message: getFollowupMessage(lead),
-    }))
+    }));
 
-    const json = JSON.stringify(payload, null, 2)
+    const json = JSON.stringify(payload, null, 2);
 
-    downloadTextFile("leads-export.json", "application/json;charset=utf-8;", json)
-  }
+    downloadTextFile(
+      "leads-export.json",
+      "application/json;charset=utf-8;",
+      json,
+    );
+  };
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
@@ -468,9 +455,7 @@ export default function DashboardPage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-64">
-                      <DropdownMenuItem
-                        onClick={() => handleExportCsv("raw")}
-                      >
+                      <DropdownMenuItem onClick={() => handleExportCsv("raw")}>
                         Export Leads (raw)
                       </DropdownMenuItem>
                       <DropdownMenuItem
@@ -478,9 +463,7 @@ export default function DashboardPage() {
                       >
                         Export Leads + Intelligence
                       </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => handleExportCsv("full")}
-                      >
+                      <DropdownMenuItem onClick={() => handleExportCsv("full")}>
                         Export Leads + Intelligence + Generated Messages
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={handleExportJson}>
@@ -502,108 +485,110 @@ export default function DashboardPage() {
                       No leads match your search or filters.
                     </div>
                   ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead
-                          className="min-w-[160px] cursor-pointer select-none hover:bg-muted/50"
-                          onClick={() => handleSortClick("name")}
-                        >
-                          <span className="inline-flex items-center gap-1">
-                            Name
-                            {sortColumn === "name" && (
-                              <span className="text-muted-foreground">
-                                {sortDirection === "asc" ? "▲" : "▼"}
-                              </span>
-                            )}
-                          </span>
-                        </TableHead>
-                        <TableHead className="min-w-[200px]">Email</TableHead>
-                        <TableHead className="min-w-[120px]">Phone</TableHead>
-                        <TableHead className="min-w-[140px]">
-                          Last Contact Date
-                        </TableHead>
-                        <TableHead
-                          className="min-w-[80px] cursor-pointer select-none text-right hover:bg-muted/50"
-                          onClick={() => handleSortClick("daysSinceLastContact")}
-                        >
-                          <span className="inline-flex items-center justify-end gap-1">
-                            Days Since Last Contact
-                            {sortColumn === "daysSinceLastContact" && (
-                              <span className="text-muted-foreground">
-                                {sortDirection === "asc" ? "▲" : "▼"}
-                              </span>
-                            )}
-                          </span>
-                        </TableHead>
-                        <TableHead
-                          className="min-w-[110px] cursor-pointer select-none hover:bg-muted/50"
-                          onClick={() => handleSortClick("urgency")}
-                        >
-                          <span className="inline-flex items-center gap-1">
-                            Urgency
-                            {sortColumn === "urgency" && (
-                              <span className="text-muted-foreground">
-                                {sortDirection === "asc" ? "▲" : "▼"}
-                              </span>
-                            )}
-                          </span>
-                        </TableHead>
-                        <TableHead className="min-w-[220px]">
-                          Suggested Action
-                        </TableHead>
-                        <TableHead className="min-w-[140px] text-right">
-                          Actions
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {(filteredAndSortedLeads ?? []).map((lead, idx) => (
-                        <TableRow key={`${lead.email}-${idx}`}>
-                          <TableCell className="font-medium">
-                            {lead.name}
-                          </TableCell>
-                          <TableCell className="truncate">
-                            <span className="block max-w-[220px] truncate">
-                              {lead.email}
-                            </span>
-                          </TableCell>
-                          <TableCell>{lead.phone || "—"}</TableCell>
-                          <TableCell>
-                            {formatDate(lead.last_contact_date)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {lead.daysSinceLastContact}
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={getUrgencyBadgeVariant(
-                                lead.urgencyLevel,
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead
+                            className="min-w-[160px] cursor-pointer select-none hover:bg-muted/50"
+                            onClick={() => handleSortClick("name")}
+                          >
+                            <span className="inline-flex items-center gap-1">
+                              Name
+                              {sortColumn === "name" && (
+                                <span className="text-muted-foreground">
+                                  {sortDirection === "asc" ? "▲" : "▼"}
+                                </span>
                               )}
-                            >
-                              {lead.urgencyLevel}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
-                            {lead.suggestedAction}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedLead(lead)
-                                setHasCopied(false)
-                                setIsDialogOpen(true)
-                              }}
-                            >
-                              Generate Message
-                            </Button>
-                          </TableCell>
+                            </span>
+                          </TableHead>
+                          <TableHead className="min-w-[200px]">Email</TableHead>
+                          <TableHead className="min-w-[120px]">Phone</TableHead>
+                          <TableHead className="min-w-[140px]">
+                            Last Contact Date
+                          </TableHead>
+                          <TableHead
+                            className="min-w-[80px] cursor-pointer select-none text-right hover:bg-muted/50"
+                            onClick={() =>
+                              handleSortClick("daysSinceLastContact")
+                            }
+                          >
+                            <span className="inline-flex items-center justify-end gap-1">
+                              Days Since Last Contact
+                              {sortColumn === "daysSinceLastContact" && (
+                                <span className="text-muted-foreground">
+                                  {sortDirection === "asc" ? "▲" : "▼"}
+                                </span>
+                              )}
+                            </span>
+                          </TableHead>
+                          <TableHead
+                            className="min-w-[110px] cursor-pointer select-none hover:bg-muted/50"
+                            onClick={() => handleSortClick("urgency")}
+                          >
+                            <span className="inline-flex items-center gap-1">
+                              Urgency
+                              {sortColumn === "urgency" && (
+                                <span className="text-muted-foreground">
+                                  {sortDirection === "asc" ? "▲" : "▼"}
+                                </span>
+                              )}
+                            </span>
+                          </TableHead>
+                          <TableHead className="min-w-[220px]">
+                            Suggested Action
+                          </TableHead>
+                          <TableHead className="min-w-[140px] text-right">
+                            Actions
+                          </TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {(filteredAndSortedLeads ?? []).map((lead, idx) => (
+                          <TableRow key={`${lead.email}-${idx}`}>
+                            <TableCell className="font-medium">
+                              {lead.name}
+                            </TableCell>
+                            <TableCell className="truncate">
+                              <span className="block max-w-[220px] truncate">
+                                {lead.email}
+                              </span>
+                            </TableCell>
+                            <TableCell>{lead.phone || "—"}</TableCell>
+                            <TableCell>
+                              {formatDate(lead.last_contact_date)}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {lead.daysSinceLastContact}
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={getUrgencyBadgeVariant(
+                                  lead.urgencyLevel,
+                                )}
+                              >
+                                {lead.urgencyLevel}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-sm text-muted-foreground">
+                              {lead.suggestedAction}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedLead(lead);
+                                  setHasCopied(false);
+                                  setIsDialogOpen(true);
+                                }}
+                              >
+                                Generate Message
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   )}
                 </div>
               </div>
@@ -614,10 +599,10 @@ export default function DashboardPage() {
       <Dialog
         open={isDialogOpen && Boolean(selectedLead)}
         onOpenChange={(open) => {
-          setIsDialogOpen(open)
+          setIsDialogOpen(open);
           if (!open) {
-            setSelectedLead(null)
-            setHasCopied(false)
+            setSelectedLead(null);
+            setHasCopied(false);
           }
         }}
       >
@@ -636,9 +621,7 @@ export default function DashboardPage() {
               <p className="text-xs text-muted-foreground">
                 <span className="font-medium">{selectedLead.name}</span> ·{" "}
                 Urgency:{" "}
-                <span className="font-medium">
-                  {selectedLead.urgencyLevel}
-                </span>{" "}
+                <span className="font-medium">{selectedLead.urgencyLevel}</span>{" "}
                 · Suggested action:{" "}
                 <span className="font-medium">
                   {selectedLead.suggestedAction}
@@ -650,20 +633,20 @@ export default function DashboardPage() {
             <Button
               variant="outline"
               onClick={() => {
-                setIsDialogOpen(false)
+                setIsDialogOpen(false);
               }}
             >
               Close
             </Button>
             <Button
               onClick={async () => {
-                if (!selectedMessage) return
+                if (!selectedMessage) return;
                 try {
-                  await navigator.clipboard.writeText(selectedMessage)
-                  setHasCopied(true)
-                  window.setTimeout(() => setHasCopied(false), 2000)
+                  await navigator.clipboard.writeText(selectedMessage);
+                  setHasCopied(true);
+                  window.setTimeout(() => setHasCopied(false), 2000);
                 } catch {
-                  setHasCopied(false)
+                  setHasCopied(false);
                 }
               }}
             >
@@ -673,5 +656,5 @@ export default function DashboardPage() {
         </DialogContent>
       </Dialog>
     </div>
-  )
+  );
 }
